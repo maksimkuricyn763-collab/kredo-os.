@@ -347,6 +347,13 @@ async function ensureKredoStockCatalogV3(){
   const centralHas=records.some(x=>x.type==="inventory_item"&&x.warehouseScope==="central"&&String(x.sourceBusinessId)===String(business.id)&&String(x.item||"").toLocaleLowerCase()===item.toLocaleLowerCase());
   if(!centralHas){const centralItem=business.name+" — "+item;const centralEntry={type:"inventory_item",title:"Товар: "+centralItem,date:"2026-12-07",businessId:null,businessName:"KREDO GROUP — Общий склад",warehouseScope:"central",sourceBusinessId:business.id,sourceBusinessName:business.name,item:centralItem,category:business.name+" / "+category,unit,unitPrice:Number(entry.price)||0,minQuantity:0,quantity:0,recordStatus:"Сводная номенклатура из каталога бизнеса · общий остаток 0",catalogApprovalStatus:entry.approvalStatus||entry.recordStatus||"Статус каталога не указан",source:"Миграция каталога KREDO OS",createdAt:Date.parse("2026-12-07T12:30:00Z")};await add("liveRecords",centralEntry);records.push(centralEntry);}
  }
+ for(const entry of records.filter(x=>x.type==="inventory_item"&&x.businessId!=null)){
+  const business=businesses.find(b=>String(b.id)===String(entry.businessId));if(!business)continue;
+  const item=String(entry.item||"").trim();if(!item)continue;
+  const centralItem=business.name+" — "+item;
+  const centralHas=records.some(x=>x.type==="inventory_item"&&x.warehouseScope==="central"&&String(x.sourceBusinessId)===String(business.id)&&String(x.item||"").toLocaleLowerCase()===centralItem.toLocaleLowerCase());
+  if(!centralHas){const centralEntry={type:"inventory_item",title:"Товар: "+centralItem,date:"2026-12-07",businessId:null,businessName:"KREDO GROUP — Общий склад",warehouseScope:"central",sourceBusinessId:business.id,sourceBusinessName:business.name,item:centralItem,category:business.name+" / "+String(entry.category||"Товар"),unit:entry.unit||"шт.",unitPrice:Number(entry.unitPrice)||0,minQuantity:0,quantity:0,recordStatus:"Сводная номенклатура из склада бизнеса · общий остаток 0",catalogApprovalStatus:entry.recordStatus||"Статус не указан",source:"Миграция каталога KREDO OS",createdAt:Date.parse("2026-12-07T12:30:00Z")};await add("liveRecords",centralEntry);records.push(centralEntry);}
+ }
  await put("settings",{key:"kredoStockCatalogV3",value:true,restoredAt:new Date().toISOString()});
 }
 async function ensureKredoFinanceHistoryV1(){
