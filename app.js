@@ -339,6 +339,58 @@ async function ensureKredoNightClubStockV1(){
  await put("settings",{key:"kredoNightClubStockV1",value:{businessId:club.id,products:products.length,restoredAt:new Date().toISOString()}});
 }
 
+async function ensureKredoEstimatedProcurementCostsV1(){
+ const marker=await new Promise((resolve,reject)=>{const r=db.transaction("settings").objectStore("settings").get("kredoEstimatedProcurementCostsV1");r.onsuccess=()=>resolve(r.result?.value||null);r.onerror=()=>reject(r.error);});
+ if(marker)return;
+ const businesses=await all("businesses"),records=await all("liveRecords");
+ const factor=(business,category)=>{
+  const b=String(business||"").toUpperCase(),c=String(category||"").toLowerCase();
+  if(b==="KREDO STRIP"){
+   if(c.includes("кух"))return 0.38;
+   if(c.includes("коктей"))return 0.28;
+   if(c.includes("vip"))return 0.34;
+  }
+  if(c.includes("крепк"))return 0.30;
+  if(c.includes("коктей"))return 0.25;
+  if(c.includes("шот"))return 0.26;
+  if(c.includes("пиво")||c.includes("сидр"))return 0.58;
+  if(c.includes("шампан")||c.includes("игрист"))return 0.58;
+  if(c.includes("безалког"))return 0.38;
+  if(c.includes("кух")||c.includes("закуск"))return 0.38;
+  if(c.includes("vip"))return 0.48;
+  if(c.includes("расход"))return 0.50;
+  return 0.35;
+ };
+ const rounded=n=>Math.max(1,Math.round(n/5)*5);
+ const menu=records.filter(x=>x.type==="menu_item");
+ let menuUpdated=0,stockUpdated=0;
+ const costByKey=new Map();
+ for(const row of menu){
+  const business=businesses.find(b=>String(b.id)===String(row.businessId));
+  const retail=Number(row.price||0);
+  if(!(retail>0))continue;
+  const cost=rounded(retail*factor(business?.name,row.category));
+  row.unitPrice=cost;row.procurementUnitCost=cost;row.procurementStatus="Расчётная оценка · не подтверждена счётом поставщика";
+  row.procurementMethod="Оценка по доле себестоимости от утверждённой розничной цены и категории";
+  row.procurementUpdatedAt=new Date().toISOString();
+  await put("liveRecords",row);menuUpdated++;
+  costByKey.set(String(row.businessId)+"|"+String(row.title||"").trim().toLowerCase(),{cost,retail,category:row.category,unit:row.unit});
+ }
+ for(const row of records.filter(x=>x.type==="inventory_item")){
+  let key;
+  if(row.warehouseScope==="central")key=String(row.sourceBusinessId)+"|"+String(row.item||"").replace(/^KREDO NIGHT CLUB — /,"").trim().toLowerCase();
+  else key=String(row.businessId)+"|"+String(row.item||"").trim().toLowerCase();
+  const match=costByKey.get(key);
+  if(!match)continue;
+  row.unitPrice=match.cost;row.procurementUnitCost=match.cost;row.retailPrice=Number(row.retailPrice||match.retail);
+  row.procurementStatus="Расчётная оценка · не подтверждена счётом поставщика";
+  row.procurementMethod="Оценка по категории и утверждённой розничной цене";
+  row.procurementUpdatedAt=new Date().toISOString();
+  await put("liveRecords",row);stockUpdated++;
+ }
+ await put("settings",{key:"kredoEstimatedProcurementCostsV1",value:{version:1,menuUpdated,stockUpdated,method:"Категорийная оценка от розничной цены",appliedAt:new Date().toISOString()}});
+}
+
 function kredoCatalogMarkup(business,records){
  const entries=records.filter(x=>String(x.businessId)===String(business.id)&&["menu_item","menu_service"].includes(x.type)).sort((a,b)=>String(a.category||"").localeCompare(String(b.category||""),"ru")||String(a.title||"").localeCompare(String(b.title||""),"ru"));
  const categories=records.filter(x=>String(x.businessId)===String(business.id)&&x.type==="menu_category");
@@ -744,4 +796,4 @@ $("#exportBtn").onclick=exportBackup;
 async function exportBackup(){const data={app:"KREDO OS",version:2,exportedAt:new Date().toISOString(),businesses:await all("businesses"),transactions:await all("transactions"),tasks:await all("tasks"),documents:await all("documents"),liveRecords:await all("liveRecords")};const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`kredo-os-backup-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $("#importFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.app!=="KREDO OS")throw Error("Это не резервная копия KREDO OS");if(!confirm("Импорт заменит текущие данные. Продолжить?"))return;for(const s of ["businesses","transactions","tasks","documents","liveRecords"]){await new Promise((res,rej)=>{const tx=db.transaction(s,"readwrite");tx.objectStore(s).clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});for(const item of data[s]||[])await put(s,item);}alert("Резервная копия восстановлена.");render();}catch(err){alert("Не удалось импортировать: "+err.message);}e.target.value="";};
 async function clearData(){if(!confirm("Точно удалить ВСЕ данные KREDO OS? Сначала экспортируйте резервную копию."))return;if(!confirm("Последнее подтверждение: удалить все бизнесы, операции, задачи и документы?"))return;for(const s of ["businesses","transactions","tasks","documents","liveRecords"])await new Promise((res,rej)=>{const tx=db.transaction(s,"readwrite");tx.objectStore(s).clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});render();}
-(async()=>{try{db=await openDB();await restoreKredoHistory();await enforceKredoLiveScope();await ensureKredoAuditRecords();await ensureKredoCatalogV1();await ensureKredoCatalogV2();await ensureKredoNightClubMenuV1();await ensureKredoStockCatalogV3();await ensureKredoNightClubStockV1();await ensureKredoStockMinimum40V1();await ensureKredoPropertyDetails();await ensureKredoNightClubStatusV4();await ensureKredoFinanceHistoryV1();await ensureKredoFinanceHistoryV2();await ensureKredoNightClubShiftCloseV1();await ensureKredoFinanceReconciliationV1();await ensureKredoFinanceReconciliationV2();await ensureKredoRemoveDuplicateClubTransferV1();await ensureKredoLivePersonalBalanceSyncV1();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});await render();}catch(e){$("#view").innerHTML='<div class="notice">Не удалось открыть локальную базу. Откройте приложение через HTTPS в современном браузере.</div>';console.error(e);}})();
+(async()=>{try{db=await openDB();await restoreKredoHistory();await enforceKredoLiveScope();await ensureKredoAuditRecords();await ensureKredoCatalogV1();await ensureKredoCatalogV2();await ensureKredoNightClubMenuV1();await ensureKredoStockCatalogV3();await ensureKredoNightClubStockV1();await ensureKredoEstimatedProcurementCostsV1();await ensureKredoStockMinimum40V1();await ensureKredoPropertyDetails();await ensureKredoNightClubStatusV4();await ensureKredoFinanceHistoryV1();await ensureKredoFinanceHistoryV2();await ensureKredoNightClubShiftCloseV1();await ensureKredoFinanceReconciliationV1();await ensureKredoFinanceReconciliationV2();await ensureKredoRemoveDuplicateClubTransferV1();await ensureKredoLivePersonalBalanceSyncV1();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});await render();}catch(e){$("#view").innerHTML='<div class="notice">Не удалось открыть локальную базу. Откройте приложение через HTTPS в современном браузере.</div>';console.error(e);}})();
