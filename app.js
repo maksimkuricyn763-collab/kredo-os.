@@ -4,6 +4,7 @@ let db;
 let currentView = "home";
 let currentBusinessId = null;
 let currentStockBusinessId = null;
+let purchaseBulkProcessing = false;
 const $ = (s) => document.querySelector(s);
 const money = (n) => new Intl.NumberFormat("ru-RU", {style:"currency",currency:"RUB",maximumFractionDigits:0}).format(Number(n)||0);
 const dateText = (d) => d ? new Date(d+"T00:00:00").toLocaleDateString("ru-RU") : "Без срока";
@@ -760,6 +761,7 @@ function bindViewActions(){
   alert("Обновлено товаров: "+changed+".");render();
  });
  document.querySelectorAll("[data-purchase-bulk-action]").forEach(button=>button.onclick=async()=>{
+  if(purchaseBulkProcessing)return;purchaseBulkProcessing=true;button.disabled=true;try{
   const purchaseScope=button.closest("section.live-record")||button.closest(".card")||document;const selectedBoxes=[...purchaseScope.querySelectorAll("[data-purchase-select]:checked")];const ids=[...new Set(selectedBoxes.map(x=>Number(x.value)).filter(Number.isFinite))];
   if(!ids.length){alert("Сначала отметь заявки галочками.");return;}
   const action=button.dataset.purchaseBulkAction,records=await all("liveRecords"),selected=ids.map(id=>records.find(x=>x.type==="purchase_request"&&Number(x.id)===id)).filter(Boolean);
@@ -789,6 +791,7 @@ function bindViewActions(){
    }
    alert("Успешно принято позиций: "+lines.length+" из "+targets.length+". Сумма закупки: "+money(total)+".");render();
   }
+ }finally{purchaseBulkProcessing=false;button.disabled=false;}
  });
  document.querySelectorAll("[data-stock-min-form]").forEach(form=>form.onsubmit=async e=>{e.preventDefault();const id=String(form.dataset.stockMinId||""),minimum=Number(new FormData(form).get("minQuantity"));if(!id||!Number.isFinite(minimum)||minimum<0){alert("Укажи корректный минимальный остаток.");return;}const records=await all("liveRecords"),card=records.find(x=>x.type==="inventory_item"&&String(x.id)===id);if(!card){alert("Карточка товара не найдена. Обнови склад.");return;}card.minQuantity=minimum;card.updatedAt=Date.now();await put("liveRecords",card);render();});
  document.querySelectorAll("[data-stock-catalog-form]").forEach(form=>form.onsubmit=async e=>{e.preventDefault();const f=new FormData(form),central=String(f.get("warehouseScope"))==="central",business=central?null:(await all("businesses")).find(x=>String(x.id)===String(f.get("businessId"))),scope=central?"central":"business",item=String(f.get("item")||"").trim(),unit=String(f.get("unit")||"шт.").trim(),unitPrice=Number(f.get("unitPrice")||0),owner=business?.name||"KREDO GROUP — Общий склад";if((!central&&!business)||!item||!unit||!Number.isFinite(unitPrice)||unitPrice<0){alert("Проверь склад, название товара, единицу и цену.");return;}const records=await all("liveRecords"),exists=records.some(x=>x.type==="inventory_item"&&(central?x.warehouseScope==="central":String(x.businessId)===String(business.id))&&String(x.item||"").toLocaleLowerCase()===item.toLocaleLowerCase());if(exists){alert("Такая позиция уже есть в номенклатуре этого склада.");return;}await add("liveRecords",{type:"inventory_item",title:"Товар: "+item,date:new Date().toISOString().slice(0,10),businessId:business?.id??null,businessName:owner,warehouseScope:scope,item,category:String(f.get("category")||"Товар").trim(),unit,unitPrice,minQuantity:Number(f.get("minQuantity")||40),quantity:0,recordStatus:"Номенклатура · остаток 0",createdAt:Date.now()});render();});
