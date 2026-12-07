@@ -199,6 +199,35 @@ async function ensureKredoNightClubShiftCloseV1(){
  }
  await put("settings",{key:"kredoNightClubShiftCloseV1",value:true,checkedAt:new Date().toISOString()});
 }
+async function ensureKredoFinanceReconciliationV1(){
+ const marker=await new Promise((resolve,reject)=>{const r=db.transaction("settings").objectStore("settings").get("kredoFinanceReconciliationV1");r.onsuccess=()=>resolve(r.result?.value||null);r.onerror=()=>reject(r.error);});
+ if(marker)return;
+ const [businesses,transactions,records]=await Promise.all([all("businesses"),all("transactions"),all("liveRecords")]);
+ const knownIds=new Set(businesses.map(x=>String(x.id)));
+ const testCandidates=transactions.filter(t=>t.kind==="income"&&([1000000,1].includes(Number(t.amount)))&&(t.businessId==null||!knownIds.has(String(t.businessId))));
+ const million=testCandidates.filter(t=>Number(t.amount)===1000000),ruble=testCandidates.filter(t=>Number(t.amount)===1);
+ let removedCount=0,removedTotal=0,cleanupStatus="";
+ if(million.length===2&&ruble.length===1&&testCandidates.length===3){
+  for(const t of testCandidates){await remove("transactions",t.id);removedCount++;removedTotal+=Number(t.amount)||0;}
+  cleanupStatus="Удалены три подтверждённые тестовые операции: 1 000 000 ₽, 1 000 000 ₽ и 1 ₽.";
+ }else{
+  cleanupStatus="Автоматическое удаление тестовых операций пропущено: найденный набор не совпал ровно с двумя доходами по 1 000 000 ₽ и одним доходом 1 ₽ среди операций без действующего бизнеса. Ничего лишнего не удалено.";
+ }
+ const club=businesses.find(x=>String(x.name||"").trim().toUpperCase()==="KREDO NIGHT CLUB");
+ let transferStatus="KREDO NIGHT CLUB не найден; перевод 200 000 ₽ не создан.";
+ if(club){
+  const existingTransfer=transactions.find(t=>t.kind==="transfer"&&sameAccountId(t.fromBusinessId,club.id)&&t.businessId==null&&Number(t.amount)===200000);
+  if(existingTransfer)transferStatus="Перевод 200 000 ₽ из KREDO NIGHT CLUB на личный счёт уже был в журнале; повторная проводка не создавалась.";
+  else{
+   await add("transactions",{kind:"transfer",title:"Перевод: KREDO NIGHT CLUB → личный счёт (снятие пользователем)",amount:200000,date:"2026-12-07",fromBusinessId:club.id,businessId:null,createdAt:Date.parse("2026-12-07T12:00:00Z")});
+   transferStatus="Добавлен перевод 200 000 ₽ из KREDO NIGHT CLUB на личный счёт датой 07.12.2026.";
+  }
+ }
+ if(!records.some(x=>x.title==="KREDO OS — сверка тестовых операций и снятия 200 000 ₽")){
+  await add("liveRecords",{type:"note",title:"KREDO OS — сверка тестовых операций и снятия 200 000 ₽",date:"2026-12-07",businessName:"KREDO GROUP",body:cleanupStatus+" "+transferStatus+" Удаление тестовых пополнений не считается расходом; перевод между счетами не является доходом или расходом и не меняет общий капитал.",recordStatus:cleanupStatus+" "+transferStatus,confidence:"Подтверждено пользователем в чате",restoredFromHistory:true,createdAt:Date.parse("2026-12-07T12:00:00Z")});
+ }
+ await put("settings",{key:"kredoFinanceReconciliationV1",value:true,removedCount,removedTotal,transferHandled:true,checkedAt:new Date().toISOString()});
+}
 async function ensureKredoFinanceHistoryV2(){
  const businesses=await all("businesses");
  const records=await all("liveRecords");
@@ -322,4 +351,4 @@ $("#exportBtn").onclick=exportBackup;
 async function exportBackup(){const data={app:"KREDO OS",version:2,exportedAt:new Date().toISOString(),businesses:await all("businesses"),transactions:await all("transactions"),tasks:await all("tasks"),documents:await all("documents"),liveRecords:await all("liveRecords")};const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`kredo-os-backup-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $("#importFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.app!=="KREDO OS")throw Error("Это не резервная копия KREDO OS");if(!confirm("Импорт заменит текущие данные. Продолжить?"))return;for(const s of ["businesses","transactions","tasks","documents","liveRecords"]){await new Promise((res,rej)=>{const tx=db.transaction(s,"readwrite");tx.objectStore(s).clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});for(const item of data[s]||[])await put(s,item);}alert("Резервная копия восстановлена.");render();}catch(err){alert("Не удалось импортировать: "+err.message);}e.target.value="";};
 async function clearData(){if(!confirm("Точно удалить ВСЕ данные KREDO OS? Сначала экспортируйте резервную копию."))return;if(!confirm("Последнее подтверждение: удалить все бизнесы, операции, задачи и документы?"))return;for(const s of ["businesses","transactions","tasks","documents","liveRecords"])await new Promise((res,rej)=>{const tx=db.transaction(s,"readwrite");tx.objectStore(s).clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});render();}
-(async()=>{try{db=await openDB();await restoreKredoHistory();await enforceKredoLiveScope();await ensureKredoAuditRecords();await ensureKredoPropertyDetails();await ensureKredoNightClubStatusV4();await ensureKredoFinanceHistoryV1();await ensureKredoFinanceHistoryV2();await ensureKredoNightClubShiftCloseV1();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});await render();}catch(e){$("#view").innerHTML='<div class="notice">Не удалось открыть локальную базу. Откройте приложение через HTTPS в современном браузере.</div>';console.error(e);}})();
+(async()=>{try{db=await openDB();await restoreKredoHistory();await enforceKredoLiveScope();await ensureKredoAuditRecords();await ensureKredoPropertyDetails();await ensureKredoNightClubStatusV4();await ensureKredoFinanceHistoryV1();await ensureKredoFinanceHistoryV2();await ensureKredoNightClubShiftCloseV1();await ensureKredoFinanceReconciliationV1();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});await render();}catch(e){$("#view").innerHTML='<div class="notice">Не удалось открыть локальную базу. Откройте приложение через HTTPS в современном браузере.</div>';console.error(e);}})();
