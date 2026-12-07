@@ -174,6 +174,27 @@ async function ensureKredoFinanceHistoryV1(){
  }
  await put("settings",{key:"kredoFinanceHistoryV1",value:true,restoredAt:new Date().toISOString()});
 }
+async function ensureKredoFinanceHistoryV2(){
+ const businesses=await all("businesses");
+ const records=await all("liveRecords");
+ const configs=[
+  {name:"KREDO NIGHT CLUB",title:"KREDO NIGHT CLUB — финансовая история из отдельного чата",financeHistory:{startingCapital:10000000,revenue:1435500,profit:478512,shifts:[{number:"001",revenue:521000,profit:14545,status:"Историческая сводка; требует сверки"},{number:"002",revenue:275000,profit:146609,status:"Историческая сводка; требует сверки"},{number:"003",revenue:342500,profit:166449,status:"Историческая сводка; требует сверки"},{number:"004",date:"10.12.2026",revenue:297000,cost:73150,expenses:72941,profit:150909,status:"Ожидала закрытия; не считать закрытой; дата требует сверки"}]},body:"Историческая сводка из отдельного финансового чата. Стартовый капитал 10 000 000 ₽ подтверждён пользователем. В прежней сводке по сменам №001–004 указана выручка 1 435 500 ₽ и расчётная прибыль 478 512 ₽; разбивка требует сверки. Смена №004 отмечалась как ожидающая закрытия. Эти значения не создают финансовых операций и не устанавливают текущий остаток."},
+  {name:"KREDO STRIP",title:"KREDO STRIP — подтверждённая финансовая история",financeHistory:{startingCapital:10000000,revenue:86500,expenses:31200,interimProfit:55300,cashStatus:"Недостач не было",shiftLabel:"Последняя подтверждённая смена; номер и дата не указаны"},body:"Историческая сводка из отдельного финансового чата. Стартовый капитал 10 000 000 ₽. Последняя подтверждённая смена: выручка 86 500 ₽, расходы 31 200 ₽, промежуточный результат +55 300 ₽. Пользователь уточнял, что общий доход выше; точная исправленная сумма не установлена. Эти значения не создают финансовых операций и не устанавливают текущий остаток."}
+ ];
+ for(const cfg of configs){
+  const business=businesses.find(x=>String(x.name||"").trim().toUpperCase()===cfg.name);
+  if(!business)continue;
+  const existing=records.find(x=>x.title===cfg.title);
+  if(existing){
+   if(!sameAccountId(existing.businessId,business.id)||existing.businessName!==cfg.name){
+    await put("liveRecords",{...existing,businessId:business.id,businessName:cfg.name});
+   }
+  }else{
+   await add("liveRecords",{type:"note",title:cfg.title,date:"2026-12-07",businessName:cfg.name,businessId:business.id,body:cfg.body,recordStatus:"Историческая сводка; не проведено в финансовый журнал",confidence:"Перенос из предыдущей истории; требует сверки",financeHistory:cfg.financeHistory,restoredFromHistory:true,createdAt:Date.parse("2026-12-07T10:30:00Z")});
+  }
+ }
+ await put("settings",{key:"kredoFinanceHistoryV2",value:true,checkedAt:new Date().toISOString()});
+}
 function kredoFinanceHistoryMarkup(b,liveRecords){
  const rec=liveRecords.find(x=>sameAccountId(x.businessId,b.id)&&x.financeHistory);
  if(!rec)return "";
@@ -270,4 +291,4 @@ $("#exportBtn").onclick=exportBackup;
 async function exportBackup(){const data={app:"KREDO OS",version:2,exportedAt:new Date().toISOString(),businesses:await all("businesses"),transactions:await all("transactions"),tasks:await all("tasks"),documents:await all("documents"),liveRecords:await all("liveRecords")};const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),a=document.createElement("a");a.href=url;a.download=`kredo-os-backup-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $("#importFile").onchange=async e=>{const file=e.target.files[0];if(!file)return;try{const data=JSON.parse(await file.text());if(data.app!=="KREDO OS")throw Error("Это не резервная копия KREDO OS");if(!confirm("Импорт заменит текущие данные. Продолжить?"))return;for(const s of ["businesses","transactions","tasks","documents","liveRecords"]){await new Promise((res,rej)=>{const tx=db.transaction(s,"readwrite");tx.objectStore(s).clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});for(const item of data[s]||[])await put(s,item);}alert("Резервная копия восстановлена.");render();}catch(err){alert("Не удалось импортировать: "+err.message);}e.target.value="";};
 async function clearData(){if(!confirm("Точно удалить ВСЕ данные KREDO OS? Сначала экспортируйте резервную копию."))return;if(!confirm("Последнее подтверждение: удалить все бизнесы, операции, задачи и документы?"))return;for(const s of ["businesses","transactions","tasks","documents","liveRecords"])await new Promise((res,rej)=>{const tx=db.transaction(s,"readwrite");tx.objectStore(s).clear();tx.oncomplete=res;tx.onerror=()=>rej(tx.error);});render();}
-(async()=>{try{db=await openDB();await restoreKredoHistory();await enforceKredoLiveScope();await ensureKredoAuditRecords();await ensureKredoPropertyDetails();await ensureKredoNightClubStatusV4();await ensureKredoFinanceHistoryV1();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});await render();}catch(e){$("#view").innerHTML='<div class="notice">Не удалось открыть локальную базу. Откройте приложение через HTTPS в современном браузере.</div>';console.error(e);}})();
+(async()=>{try{db=await openDB();await restoreKredoHistory();await enforceKredoLiveScope();await ensureKredoAuditRecords();await ensureKredoPropertyDetails();await ensureKredoNightClubStatusV4();await ensureKredoFinanceHistoryV1();await ensureKredoFinanceHistoryV2();if("serviceWorker" in navigator)navigator.serviceWorker.register("./sw.js").catch(()=>{});await render();}catch(e){$("#view").innerHTML='<div class="notice">Не удалось открыть локальную базу. Откройте приложение через HTTPS в современном браузере.</div>';console.error(e);}})();
