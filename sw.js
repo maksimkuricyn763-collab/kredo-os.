@@ -1,5 +1,20 @@
-const CACHE="kredo-os-v2";
+const CACHE="kredo-os-v3";
 const FILES=["./","./index.html","./styles.css","./app.js","./manifest.webmanifest","./icons/icon.svg"];
-self.addEventListener("install",e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES))));
-self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k!==CACHE).map(k=>caches.delete(k))))));
-self.addEventListener("fetch",e=>{if(e.request.method!=="GET")return;e.respondWith(caches.match(e.request).then(hit=>hit||fetch(e.request).then(r=>{const copy=r.clone();caches.open(CACHE).then(c=>c.put(e.request,copy));return r}).catch(()=>caches.match("./index.html"))))});
+self.addEventListener("install",event=>event.waitUntil((async()=>{const cache=await caches.open(CACHE);await cache.addAll(FILES);await self.skipWaiting();})()));
+self.addEventListener("activate",event=>event.waitUntil((async()=>{const keys=await caches.keys();await Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)));await self.clients.claim();})()));
+self.addEventListener("fetch",event=>{
+ if(event.request.method!=="GET")return;
+ const url=new URL(event.request.url);
+ if(url.origin!==self.location.origin)return;
+ event.respondWith((async()=>{
+  const isPage=event.request.mode==="navigate"||url.pathname.endsWith("/index.html");
+  try{
+   const fresh=await fetch(event.request,{cache:"no-store"});
+   if(fresh&&fresh.ok){const cache=await caches.open(CACHE);cache.put(event.request,fresh.clone());return fresh;}
+  }catch(error){}
+  const cached=await caches.match(event.request);
+  if(cached)return cached;
+  if(isPage)return caches.match("./index.html");
+  throw new Error("Ресурс недоступен офлайн");
+ })());
+});

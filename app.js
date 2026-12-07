@@ -41,11 +41,22 @@ async function render(){
  }
  bindViewActions();
 }
-function businessRow(b){return `<button class="business-row business-row-button" data-open-business="${b.id}"><span class="business-icon">${esc((b.name||"Б").slice(0,1).toUpperCase())}</span><span class="grow"><strong>${esc(b.name)}</strong><small>${esc(b.type||"Без категории")}</small></span><span class="tag">${esc(b.status||"Активен")}</span></button>`;}
+function businessRow(b){return `<button class="business-row business-row-button" data-open-business="${b.id}"><span class="business-icon">${esc((b.name||"Б").slice(0,1).toUpperCase())}</span><span class="grow"><strong>${esc(b.name)}</strong><small>${esc(b.type||"Без категории")}</small></span><span class="tag">${esc(b.status||"Активен")}</span><span class="open-hint">Открыть →</span></button>`;}
 function taskRow(t){return `<div class="task-row"><div class="grow"><strong>${esc(t.title)}</strong><small>${esc(t.category)} · ${dateText(t.due)}</small></div>${t.done?"✓":""}</div>`;}
+// Делегированный обработчик: работает и для карточек, которые создаются заново при render().
+// Это также исключает потерю обработчика после перерисовки списка.
+document.addEventListener("click",event=>{
+ const trigger=event.target.closest("[data-open-business]");
+ if(!trigger)return;
+ const id=Number(trigger.dataset.openBusiness);
+ if(!Number.isFinite(id))return;
+ currentBusinessId=id;
+ setView("businessDetail");
+});
+
 function bindViewActions(){
  ["quickBusiness","addBusiness"].forEach(id=>{const el=$("#"+id);if(el)el.onclick=()=>$("#businessDialog").showModal();});["quickTask","addTask"].forEach(id=>{const el=$("#"+id);if(el)el.onclick=()=>$("#taskDialog").showModal();});
- document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>setView(b.dataset.go));document.querySelectorAll("[data-open-business]").forEach(b=>b.onclick=()=>{currentBusinessId=Number(b.dataset.openBusiness);setView("businessDetail");});
+ document.querySelectorAll("[data-go]").forEach(b=>b.onclick=()=>setView(b.dataset.go));
  document.querySelectorAll("[data-delete-business]").forEach(b=>b.onclick=async()=>{if(confirm("Удалить запись о бизнесе? Финансовые операции останутся без привязки.")){await remove("businesses",Number(b.dataset.deleteBusiness));render();}});
  document.querySelectorAll("[data-delete-transaction]").forEach(b=>b.onclick=async()=>{if(confirm("Удалить операцию?")){await remove("transactions",Number(b.dataset.deleteTransaction));render();}});document.querySelectorAll("[data-delete-task]").forEach(b=>b.onclick=async()=>{await remove("tasks",Number(b.dataset.deleteTask));render();});
  document.querySelectorAll("[data-task-check]").forEach(b=>b.onchange=async()=>{const ts=await all("tasks"),t=ts.find(x=>x.id===Number(b.dataset.taskCheck));if(t){t.done=b.checked;await put("tasks",t);render();}});document.querySelectorAll("[data-delete-document]").forEach(b=>b.onclick=async()=>{await remove("documents",Number(b.dataset.deleteDocument));render();});
