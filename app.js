@@ -264,7 +264,7 @@ async function ensureKredoCatalogV2(){
 
 async function ensureKredoNightClubMenuV1(){
  const marker=await new Promise((resolve,reject)=>{const r=db.transaction("settings").objectStore("settings").get("kredoNightClubMenuV1");r.onsuccess=()=>resolve(r.result?.value||null);r.onerror=()=>reject(r.error);});
- if(marker&&marker.value&&marker.value.version===1)return;
+ if(marker&&marker.version===1)return;
  const businesses=await all("businesses"),club=businesses.find(x=>String(x.name||"").trim().toUpperCase()==="KREDO NIGHT CLUB");
  if(!club)return;
  const records=await all("liveRecords");
