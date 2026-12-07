@@ -268,9 +268,9 @@ async function ensureKredoNightClubMenuV1(){
  const businesses=await all("businesses"),club=businesses.find(x=>String(x.name||"").trim().toUpperCase()==="KREDO NIGHT CLUB");
  if(!club)return;
  const records=await all("liveRecords");
- const categories=["Крепкий алкоголь","Коктейли","Шоты","Пиво и сидр","Шампанское и игристое","Безалкогольные напитки","Кухня и закуски","VIP-ассортимент","Расходные материалы","Вход и бронирование","Дополнительные услуги"];
+ const categories=["Крепкий алкоголь","Коктейли","Шоты","Пиво и сидр","Шампанское и игристое","Безалкогольные напитки","Кухня и закуски","VIP-ассортимент","Расходные материалы","Вход и бронирование","Дополнительные услуги","Акции и предложения"];
  for(const category of categories){
-  let row=records.find(x=>x.type==="menu_category"&&String(x.businessId)===String(club.id)&&(x.category===category||x.title===category));
+  const aliases={"Кухня и закуски":"Закуски","VIP-ассортимент":"VIP-меню","Акции и предложения":"Акции"};let row=records.find(x=>x.type==="menu_category"&&String(x.businessId)===String(club.id)&&(x.category===category||x.title===category||x.category===aliases[category]||x.title===aliases[category]));
   if(!row)row={type:"menu_category",title:category,category,businessId:club.id,businessName:club.name,date:"2026-12-07",createdAt:Date.parse("2026-12-07T15:20:00Z")};
   Object.assign(row,{title:category,category,description:"Категория базового каталога KREDO NIGHT CLUB.",recordStatus:"Утверждено",approvalStatus:"Утверждено",source:"Утверждённое меню KREDO NIGHT CLUB · 07.12.2026"});
   if(row.id)await put("liveRecords",row);else{await add("liveRecords",row);records.push(row);}
@@ -294,6 +294,8 @@ async function ensureKredoNightClubMenuV1(){
 
 
 async function ensureKredoNightClubStockV1(){
+ const marker=await new Promise((resolve,reject)=>{const r=db.transaction("settings").objectStore("settings").get("kredoNightClubStockV1");r.onsuccess=()=>resolve(r.result?.value||null);r.onerror=()=>reject(r.error);});
+ if(marker&&marker.businessId)return;
  const businesses=await all("businesses"),club=businesses.find(x=>String(x.name||"").trim().toUpperCase()==="KREDO NIGHT CLUB");
  if(!club)return;
  const records=await all("liveRecords");
