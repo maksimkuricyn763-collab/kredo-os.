@@ -356,7 +356,7 @@ function kredoStockPageMarkup(businesses,liveRecords){
   const row=catalog.get(key)||{item:x.item,unit:x.unit||"шт.",category:x.category||"Товар",price:Number(x.unitPrice||0),qty:0,minQuantity:0,stockId:null,pendingQty:0};
   if(x.type==="inventory_movement")row.qty+=Number(x.action==="writeoff"?-x.quantity:x.quantity)||0;
   if(x.type==="inventory_item"){row.minQuantity=Number(x.minQuantity||0);row.stockId=x.id;}
-  if(x.type==="purchase_request"&&x.recordStatus!=="Выполнена"&&x.recordStatus!=="Отменена")row.pendingQty+=Number(x.quantity)||0;
+  if(x.type==="purchase_request"&&!["received","cancelled"].includes(x.statusKey)){row.pendingQty+=Math.max(0,Number(x.quantity||0)-Number(x.receivedQuantity||0));}
   if(x.unit)row.unit=x.unit;
   if(Number(x.unitPrice)>0)row.price=Number(x.unitPrice);
   catalog.set(key,row);
