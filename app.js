@@ -594,7 +594,7 @@ function kredoFinanceCardMarkup(b,liveRecords){
 }
 
 async function ensureKredoStockDrafts(businesses,liveRecords,onlyBusinessId=null){
- const scopes=[{id:"central",central:true,name:"KREDO GROUP — Общий склад"},...businesses.filter(b=>onlyBusinessId==null||String(b.id)===String(onlyBusinessId)).map(b=>({id:String(b.id),central:false,name:b.name}))].filter(x=>x.central||onlyBusinessId==null||String(x.id)===String(onlyBusinessId));
+ const scopes=[...(onlyBusinessId==null?[{id:"central",central:true,name:"KREDO GROUP — Общий склад"}]:[]),...businesses.filter(b=>onlyBusinessId==null||String(b.id)===String(onlyBusinessId)).map(b=>({id:String(b.id),central:false,name:b.name}))];
  const created=[];
  for(const scope of scopes){
   const belongs=x=>scope.central?x.warehouseScope==="central":!x.warehouseScope||x.warehouseScope==="business"?String(x.businessId)===scope.id:String(x.businessId)===scope.id;
