@@ -326,16 +326,26 @@ async function ensureKredoStockCatalogV3(){
  const marker=await new Promise((resolve,reject)=>{const r=db.transaction("settings").objectStore("settings").get("kredoStockCatalogV3");r.onsuccess=()=>resolve(r.result?.value||null);r.onerror=()=>reject(r.error);});
  if(marker)return;
  const businesses=await all("businesses"),records=await all("liveRecords");
- for(const entry of records.filter(x=>x.type==="menu_item"&&x.businessId!=null)){
+ const strip=businesses.find(x=>String(x.name||"").trim().toUpperCase()==="KREDO STRIP");
+ if(strip){
+  const cocktails=[["Royal Martini",850],["Golden Kiss",950],["Velvet Night",900],["Imperial Sour",850],["Diamond Spritz",900],["KREDO Signature",1100],["Mojito",750],["Margarita",850]];
+  for(const [title,price] of cocktails){
+   if(!records.some(x=>x.type==="menu_item"&&String(x.businessId)===String(strip.id)&&x.title===title&&x.category==="Коктейли")){
+    const entry={type:"menu_item",title,category:"Коктейли",price,description:"Восстановлено из прежнего проектного списка; требуется сверка статуса перед утверждением.",businessId:strip.id,businessName:strip.name,date:"2026-12-07",recordStatus:"Черновик · восстановлено из прежнего списка",approvalStatus:"Черновик",source:"Восстановлено из истории проекта",restoredFromHistory:true,createdAt:Date.parse("2026-12-07T12:30:00Z")};
+    await add("liveRecords",entry);records.push(entry);
+   }
+  }
+ }
+ for(const entry of records.filter(x=>x.type==="menu_item"&&x.businessId!=null&&x.category!=="VIP-наборы")){
   const business=businesses.find(b=>String(b.id)===String(entry.businessId));
   if(!business)continue;
   const item=String(entry.title||"").trim();if(!item)continue;
   const category=String(entry.category||"Товары");
   const unit=category==="Кухня"||category==="Коктейли"?"порц.":category==="VIP-наборы"?"набор":"шт.";
   const businessHas=records.some(x=>x.type==="inventory_item"&&String(x.businessId)===String(business.id)&&String(x.item||"").toLocaleLowerCase()===item.toLocaleLowerCase());
-  if(!businessHas)await add("liveRecords",{type:"inventory_item",title:"Товар: "+item,date:"2026-12-07",businessId:business.id,businessName:business.name,item,category,unit,unitPrice:Number(entry.price)||0,minQuantity:0,quantity:0,recordStatus:"Перенесено из каталога бизнеса · остаток 0 · закупка не подтверждена",catalogApprovalStatus:entry.approvalStatus||entry.recordStatus||"Статус каталога не указан",source:"Миграция каталога KREDO OS",createdAt:Date.parse("2026-12-07T12:30:00Z")});
+  if(!businessHas){const stockEntry={type:"inventory_item",title:"Товар: "+item,date:"2026-12-07",businessId:business.id,businessName:business.name,item,category,unit,unitPrice:Number(entry.price)||0,minQuantity:0,quantity:0,recordStatus:"Перенесено из каталога бизнеса · остаток 0 · закупка не подтверждена",catalogApprovalStatus:entry.approvalStatus||entry.recordStatus||"Статус каталога не указан",source:"Миграция каталога KREDO OS",createdAt:Date.parse("2026-12-07T12:30:00Z")};await add("liveRecords",stockEntry);records.push(stockEntry);}
   const centralHas=records.some(x=>x.type==="inventory_item"&&x.warehouseScope==="central"&&String(x.sourceBusinessId)===String(business.id)&&String(x.item||"").toLocaleLowerCase()===item.toLocaleLowerCase());
-  if(!centralHas)await add("liveRecords",{type:"inventory_item",title:"Товар: "+item,date:"2026-12-07",businessId:null,businessName:"KREDO GROUP — Общий склад",warehouseScope:"central",sourceBusinessId:business.id,sourceBusinessName:business.name,item,category:business.name+" / "+category,unit,unitPrice:Number(entry.price)||0,minQuantity:0,quantity:0,recordStatus:"Сводная номенклатура из каталога бизнеса · общий остаток 0",catalogApprovalStatus:entry.approvalStatus||entry.recordStatus||"Статус каталога не указан",source:"Миграция каталога KREDO OS",createdAt:Date.parse("2026-12-07T12:30:00Z")});
+  if(!centralHas){const centralEntry={type:"inventory_item",title:"Товар: "+item,date:"2026-12-07",businessId:null,businessName:"KREDO GROUP — Общий склад",warehouseScope:"central",sourceBusinessId:business.id,sourceBusinessName:business.name,item,category:business.name+" / "+category,unit,unitPrice:Number(entry.price)||0,minQuantity:0,quantity:0,recordStatus:"Сводная номенклатура из каталога бизнеса · общий остаток 0",catalogApprovalStatus:entry.approvalStatus||entry.recordStatus||"Статус каталога не указан",source:"Миграция каталога KREDO OS",createdAt:Date.parse("2026-12-07T12:30:00Z")};await add("liveRecords",centralEntry);records.push(centralEntry);}
  }
  await put("settings",{key:"kredoStockCatalogV3",value:true,restoredAt:new Date().toISOString()});
 }
