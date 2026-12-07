@@ -139,7 +139,7 @@ function kredoScheduleState(s,now=new Date()){
  return "Сегодня по графику выходной";
 }
 function kredoBusinessStatus(b){
- const name=String(b.name||"").toUpperCase();
+ const name=String(b.name||"").replace(/\\s+/g," ").trim().toUpperCase();
  const schedule=KREDO_STAFF_SCHEDULES.find(x=>name.includes("KREDO STRIP")?x.name==="KREDO STRIP":name.includes("KREDO NIGHT CLUB")?x.name==="KREDO NIGHT CLUB":false);
  if(!schedule)return b.status||"Активен";
  if(b.status==="Пауза"||b.status==="Закрыт")return b.status;
