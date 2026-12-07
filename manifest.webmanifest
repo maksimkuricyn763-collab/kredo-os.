@@ -1,0 +1,14 @@
+{
+  "name": "KREDO OS",
+  "short_name": "KREDO OS",
+  "description": "Личная система управления виртуальными бизнесами и жизнью",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#101114",
+  "theme_color": "#101114",
+  "icons": [
+    {"src":"icons/icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
+}

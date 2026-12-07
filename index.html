@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101114">
+  <meta name="description" content="KREDO OS — личная система управления виртуальными бизнесами и жизнью">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <title>KREDO OS</title>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <div class="brand"><div class="brand-mark">K</div><div><strong>KREDO</strong><small>OPERATING SYSTEM</small></div></div>
+      <nav id="sideNav" aria-label="Основная навигация">
+        <button class="nav-item active" data-view="home">▦ <span>Главная</span></button>
+        <button class="nav-item" data-view="businesses">▣ <span>Мои бизнесы</span></button>
+        <button class="nav-item" data-view="finance">₽ <span>Финансы</span></button>
+        <button class="nav-item" data-view="tasks">✓ <span>Задачи</span></button>
+        <button class="nav-item" data-view="documents">▤ <span>Документы</span></button>
+        <button class="nav-item" data-view="ai">✳ <span>ИИ-центр</span></button>
+        <button class="nav-item" data-view="settings">⚙ <span>Настройки</span></button>
+      </nav>
+      <div class="sidebar-foot">Локальный режим · v1.0</div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <div><div class="eyebrow">PERSONAL DIGITAL ECOSYSTEM</div><h1 id="pageTitle">Главная</h1></div>
+        <div class="top-actions"><span class="local-pill"><i></i> Данные на устройстве</span><button class="icon-btn" id="exportBtn" title="Экспорт резервной копии">⇩</button></div>
+      </header>
+      <section id="view" aria-live="polite"></section>
+      <footer> KREDO OS <span>·</span> Ваши данные хранятся локально в этом браузере</footer>
+    </main>
+  </div>
+
+  <dialog id="businessDialog" class="modal">
+    <form method="dialog" id="businessForm">
+      <div class="modal-head"><h2>Новый бизнес</h2><button class="icon-btn" value="cancel" aria-label="Закрыть">×</button></div>
+      <label>Название<input name="name" required maxlength="60" placeholder="Например, KREDO STRIP"></label>
+      <label>Тип бизнеса<input name="type" maxlength="60" placeholder="Развлечения, торговля, услуги…"></label>
+      <label>Описание<textarea name="description" rows="3" maxlength="300" placeholder="Краткое описание"></textarea></label>
+      <div class="modal-actions"><button class="btn secondary" value="cancel">Отмена</button><button class="btn primary" id="saveBusiness" value="default">Создать бизнес</button></div>
+    </form>
+  </dialog>
+  <dialog id="taskDialog" class="modal">
+    <form method="dialog" id="taskForm">
+      <div class="modal-head"><h2>Новая задача</h2><button class="icon-btn" value="cancel" aria-label="Закрыть">×</button></div>
+      <label>Название<input name="title" required maxlength="100" placeholder="Что нужно сделать?"></label>
+      <label>Срок<input name="due" type="date"></label>
+      <label>Раздел<select name="category"><option>Личное</option><option>Бизнес</option><option>Финансы</option><option>Проекты</option></select></label>
+      <div class="modal-actions"><button class="btn secondary" value="cancel">Отмена</button><button class="btn primary" id="saveTask" value="default">Добавить задачу</button></div>
+    </form>
+  </dialog>
+  <input id="importFile" type="file" accept="application/json,.json" hidden>
+  <script src="app.js"></script>
+</body>
+</html>
